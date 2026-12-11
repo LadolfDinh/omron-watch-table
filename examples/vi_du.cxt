@@ -1,0 +1,107 @@
+Name:="VI_DU_BANG_TAI";
+Config:="[ADDRESS]IPADDR:192.168.250.1;[DEV]DEV:CP2E-N;[NET]NET:NEX_ETHERNET;";
+GlobalVariables:=
+BEGIN
+ VariableList:=
+ BEGIN_LIST_$#[1]
+  ,0.00,BOOL,,,,IN dung khan cap;
+  ,0.01,BOOL,,,,IN cam bien san pham;
+  ,100.00,BOOL,,,,OUT bang tai;
+  ,100.01,BOOL,,,,OUT den bao loi;
+  ,W6.10,BOOL,,,,Nut CHAY tren HMI;
+  ,W6.11,BOOL,,,,Nut DUNG tren HMI;
+  ,D3,CHANNEL,,,,Ma loi (0 = khong loi);
+  ,W100,CHANNEL,,,,So trang HMI;
+ END_LIST_$#[1];
+ VariableCount:=8;
+END;
+Program[0]:=
+BEGIN
+ Name:="CHUONG_TRINH";
+ Sections:=
+ BEGIN
+  SC:=1;
+  Sec[0]:=
+  BEGIN
+   SecName:="BANG_TAI";
+   ProgramData:=
+   BEGIN
+    RC:=8;
+    R[0]:=
+    BEGIN
+     Com:="Dau vao dung khan cap";
+     SL:=
+$?St$Bk?_#[2]
+LD 0.00
+OUT W0.00
+$?St$Bk?_#[2]
+    END;
+    R[1]:=
+    BEGIN
+     Com:="Tu giu CHAY / DUNG tu HMI";
+     SL:=
+$?St$Bk?_#[3]
+LD W6.10
+OR W1.00
+ANDNOT W6.11
+AND W0.00
+OUT W1.00
+$?St$Bk?_#[3]
+    END;
+    R[2]:=
+    BEGIN
+     Com:="Bang tai chay, qua 5 s khong thay san pham thi T100";
+     SL:=
+$?St$Bk?_#[4]
+LD W1.00
+OUT 100.00
+ANDNOT 0.01
+TIM 100 #50
+$?St$Bk?_#[4]
+    END;
+    R[3]:=
+    BEGIN
+     Com:="Het gio: ma loi D3 = 1, HMI sang trang 10";
+     SL:=
+$?St$Bk?_#[5]
+LD T100
+MOV(021) &1 D3
+MOV(021) &10 W100
+$?St$Bk?_#[5]
+    END;
+    R[4]:=
+    BEGIN
+     Com:="Nut DUNG xoa loi";
+     SL:=
+$?St$Bk?_#[6]
+LD W6.11
+MOV(021) &0 D3
+$?St$Bk?_#[6]
+    END;
+    R[5]:=
+    BEGIN
+     Com:="Den bao loi";
+     SL:=
+$?St$Bk?_#[7]
+LD>(320) D3 &0
+OUT 100.01
+$?St$Bk?_#[7]
+    END;
+    R[6]:=
+    BEGIN
+     Com:="Luu ma san pham HMI ghi vao D106-D107";
+     SL:=
+$?St$Bk?_#[8]
+@LD 0.01
+MOVL(498) D106 D200
+$?St$Bk?_#[8]
+    END;
+    R[7]:=
+    BEGIN
+     Com:="";
+     SL:="";
+    END;
+   END;
+  END;
+ END;
+END;

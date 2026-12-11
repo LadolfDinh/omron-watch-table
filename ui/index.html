@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watch table PLC</title>
+<style>
+  :root {
+    --bg: #0e1217; --panel: #151b23; --panel2: #1b232d; --line: #263140;
+    --text: #d5dde7; --muted: #7c8a9b; --accent: #4cb8dc;
+    --on: #3ecf74; --on-bg: rgba(62,207,116,.14); --warn: #f0b429; --err: #ef5a5a;
+    --flash: rgba(240,180,41,.28);
+    --mono: "Cascadia Mono", Consolas, "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.35 "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 8px 14px; background: var(--panel);
+    border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  header h1 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .chip { font-family: var(--mono); font-size: 12px; padding: 3px 8px; border-radius: 4px;
+    background: var(--panel2); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+  .chip b { color: var(--text); font-weight: 600; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px;
+    background: var(--err); vertical-align: 0; }
+  .dot.ok { background: var(--on); box-shadow: 0 0 6px var(--on); }
+  .spacer { flex: 1; }
+  button { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.active { background: var(--accent); color: #06222c; border-color: var(--accent); }
+  #errors { display: none; background: rgba(239,90,90,.12); color: #ffb4b4; border-bottom: 1px solid var(--err);
+    padding: 5px 14px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+  .toolbar { display: flex; gap: 8px; align-items: center; padding: 8px 14px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--line); background: var(--panel); }
+  .toolbar input[type=search] { width: 260px; font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; }
+  .toolbar input[type=search]:focus { outline: none; border-color: var(--accent); }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tabs button { font-size: 12px; padding: 3px 8px; }
+  .tabs button span { color: var(--muted); margin-left: 4px; font-family: var(--mono); }
+  .tabs button.active span { color: #06222c; }
+  label.tg { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); cursor: pointer; }
+  main { display: flex; height: calc(100% - 96px); min-height: 300px; }
+  #tablewrap { flex: 1; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  thead th { position: sticky; top: 0; background: var(--panel2); text-align: left; font-weight: 600;
+    color: var(--muted); font-size: 12px; padding: 5px 8px; border-bottom: 1px solid var(--line); z-index: 1; }
+  td { padding: 3px 8px; border-bottom: 1px solid #1c242e; vertical-align: top; }
+  tr.grp td { background: #121820; color: var(--accent); font-weight: 600; padding: 7px 8px 4px;
+    border-bottom: 1px solid var(--line); }
+  tr.grp td span { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  tr.row { cursor: pointer; transition: background-color 1.6s ease-out; }
+  tr.row:hover { background: #18202a; }
+  tr.row.flash { background: var(--flash); transition: none; }
+  tr.row.stale td.v { opacity: .45; }
+  td.k { font-family: var(--mono); white-space: nowrap; color: #e8eef5; width: 92px; }
+  td.v { font-family: var(--mono); white-space: nowrap; width: 190px; }
+  td.c { color: #b8c3cf; }
+  td.w { font-family: var(--mono); font-size: 11px; color: var(--muted); width: 220px; }
+  td.t { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; width: 92px; }
+  .b { display: inline-block; min-width: 34px; text-align: center; border-radius: 3px; padding: 0 6px;
+    font-weight: 600; font-size: 12px; background: #222b36; color: #6f7c8c; }
+  .b.on { background: var(--on-bg); color: var(--on); box-shadow: inset 0 0 0 1px rgba(62,207,116,.5); }
+  .hex { color: var(--muted); font-size: 11px; margin-left: 6px; }
+  .bar { display: inline-block; width: 60px; height: 5px; background: #222b36; border-radius: 3px;
+    margin-left: 8px; vertical-align: middle; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--warn); }
+  .tag { font-size: 10px; padding: 0 4px; border-radius: 3px; margin-left: 6px; border: 1px solid var(--line);
+    color: var(--accent); font-family: var(--mono); }
+  tr.detail td { background: #111720; color: var(--muted); font-size: 12px; font-family: var(--mono);
+    padding: 6px 8px 8px 100px; white-space: pre-wrap; }
+  aside { width: 380px; border-left: 1px solid var(--line); background: var(--panel); display: flex;
+    flex-direction: column; }
+  aside h2 { font-size: 13px; margin: 0; padding: 8px 10px; border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; gap: 8px; }
+  aside h2 .spacer { flex: 1; }
+  #events { flex: 1; overflow: auto; font-family: var(--mono); font-size: 12px; }
+  .ev { padding: 3px 10px; border-bottom: 1px solid #1c242e; cursor: pointer; }
+  .ev:hover { background: #18202a; }
+  .ev .ts { color: var(--muted); margin-right: 6px; }
+  .ev .ek { color: #e8eef5; display: inline-block; min-width: 70px; }
+  .ev .up { color: var(--on); } .ev .dn { color: var(--err); }
+  .ev .ec { display: block; color: #8796a8; font-family: "Segoe UI", sans-serif; font-size: 11px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev.sys { color: var(--warn); }
+  .empty { color: var(--muted); padding: 20px; text-align: center; }
+  @media (max-width: 1000px) { aside { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Watch table <small id="project">…</small></h1>
+  <span class="chip" id="conn"><span class="dot"></span>đang kết nối…</span>
+  <span class="chip">PLC <b id="plc">-</b></span>
+  <span class="chip">chế độ <b id="mode">-</b></span>
+  <span class="chip">chu kỳ <b id="cycle">-</b></span>
+  <span class="chip">cập nhật <b id="age">-</b></span>
+  <span class="spacer"></span>
+  <span class="chip" title="App không gửi lệnh ghi nào xuống PLC">CHỈ ĐỌC</span>
+  <button id="pause" title="Tạm dừng cập nhật giao diện (phím P)">Tạm dừng</button>
+</header>
+<div id="errors"></div>
+<div class="toolbar">
+  <input type="search" id="q" placeholder="Tìm địa chỉ / mô tả / rung (phím /)">
+  <div class="tabs" id="tabs"></div>
+  <label class="tg"><input type="checkbox" id="fOn"> chỉ ON / ≠ 0</label>
+  <label class="tg"><input type="checkbox" id="fRecent"> đổi trong 10 s</label>
+</div>
+<main>
+  <div id="tablewrap">
+    <table>
+      <thead><tr><th>Địa chỉ</th><th>Giá trị</th><th>Mô tả</th><th>Ghi bởi (rung)</th><th>Đổi lúc</th></tr></thead>
+      <tbody id="tb"></tbody>
+    </table>
+  </div>
+  <aside>
+    <h2>Thay đổi gần đây <span class="spacer"></span><label class="tg"><input type="checkbox" id="evFilter"> theo bộ lọc</label></h2>
+    <div id="events"><div class="empty">Chưa có thay đổi</div></div>
+  </aside>
+</main>
+<script>
+const CAT_VI = {
+  input: 'Đầu vào', output: 'Đầu ra', bit_status: 'Bit trạng thái (PLC ghi)',
+  bit_external: 'Bit từ HMI/SCADA (PLC chỉ đọc/xóa)', reg_status: 'Thanh ghi trạng thái',
+  reg_in: 'Giao tiếp vào (HMI/SCADA ghi)', reg_out: 'Giao tiếp ra (PLC ghi cho HMI/SCADA)',
+  timer: 'Timer', counter: 'Counter', other: 'Khai báo, chương trình không dùng'
+};
+const $ = id => document.getElementById(id);
+let meta = null, rows = {}, last = {}, lastSeq = 0, paused = false, curCat = 'all', snapTime = 0;
+let evList = [];
+
+const pad = n => String(n).padStart(2, '0');
+function tstr(ts) {
+  if (!ts) return '';
+  const d = new Date(ts * 1000);
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+}
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])); }
+
+function svTenths(sv) {
+  if (!sv) return null;
+  if (sv[0] === '#') { const n = parseInt(sv.slice(1), 10); return isNaN(n) ? null : n; }
+  if (sv[0] === '&') { const n = parseInt(sv.slice(1), 10); return isNaN(n) ? null : n; }
+  return null;
+}
+
+function fmt(m, v) {
+  if (v === undefined || v === null) return '<span class="hex">—</span>';
+  if (m.kind === 'bit') return `<span class="b ${v ? 'on' : ''}">${v ? 'ON' : 'OFF'}</span>`;
+  if (m.kind === 'timer' || m.kind === 'counter') {
+    const [done, pv] = v, sv = svTenths(m.sv);
+    let s = `<span class="b ${done ? 'on' : ''}">${done ? 'XONG' : 'chờ'}</span> ${pv}`;
+    if (sv !== null) {
+      s += `<span class="hex">/ ${sv}${m.kind === 'timer' ? ' (' + (pv / 10).toFixed(1) + 's)' : ''}</span>`;
+      const pct = sv ? Math.max(0, Math.min(100, (1 - pv / sv) * 100)) : 0;
+      if (m.kind === 'timer') s += `<span class="bar"><i style="width:${pct}%"></i></span>`;
+    }
+    return s;
+  }
+  const hex = m.dword ? v.toString(16).toUpperCase().padStart(8, '0') : v.toString(16).toUpperCase().padStart(4, '0');
+  return `${v}<span class="hex">0x${hex}</span>`;
+}
+
+function isOn(m, v) { return Array.isArray(v) ? !!v[0] : !!v; }
+
+function buildTable() {
+  const tb = $('tb'); tb.innerHTML = '';
+  const groups = {};
+  for (const m of meta.entries) (groups[m.cat] ||= []).push(m);
+  const counts = {};
+  for (const [cat] of meta.categories) {
+    const items = groups[cat]; if (!items) continue;
+    counts[cat] = items.length;
+    const g = document.createElement('tr'); g.className = 'grp'; g.dataset.cat = cat;
+    g.innerHTML = `<td colspan="5">${CAT_VI[cat] || cat}<span>${items.length}</span></td>`;
+    tb.appendChild(g);
+    for (const m of items) {
+      const tr = document.createElement('tr'); tr.className = 'row'; tr.dataset.cat = cat;
+      const tags = (m.tags || []).map(t => `<span class="tag">${t}</span>`).join('');
+      const w = m.writers.slice(0, 3).join(' ') + (m.writers.length > 3 ? ` +${m.writers.length - 3}` : '');
+      tr.innerHTML = `<td class="k">${esc(m.key)}</td><td class="v"></td><td class="c">${esc(m.comment)}${tags}</td><td class="w">${esc(w)}</td><td class="t"></td>`;
+      tr.addEventListener('click', () => toggleDetail(tr, m));
+      tb.appendChild(tr);
+      rows[m.key] = { m, tr, v: tr.children[1], t: tr.children[4],
+        text: (m.key + ' ' + m.comment + ' ' + m.writers.join(' ') + ' ' + m.readers.join(' ')).toLowerCase() };
+    }
+  }
+  const tabs = $('tabs'); tabs.innerHTML = '';
+  const mk = (cat, label, n) => {
+    const b = document.createElement('button'); b.dataset.cat = cat;
+    b.innerHTML = `${label}<span>${n}</span>`; b.onclick = () => { curCat = cat; applyFilter(); };
+    tabs.appendChild(b);
+  };
+  mk('all', 'Tất cả', meta.entries.length);
+  for (const [cat] of meta.categories) if (counts[cat]) mk(cat, (CAT_VI[cat] || cat).split(' (')[0], counts[cat]);
+  applyFilter();
+}
+
+function toggleDetail(tr, m) {
+  const nx = tr.nextElementSibling;
+  if (nx && nx.classList.contains('detail')) { nx.remove(); return; }
+  const d = document.createElement('tr'); d.className = 'detail';
+  d.innerHTML = `<td colspan="5">${esc([
+    `loại: ${m.kind}   nhóm: ${CAT_VI[m.cat] || m.cat}   số rung: ${m.refs}${m.sv ? '   SV: ' + m.sv : ''}${m.dword ? '   32 bit (word này + word kế tiếp)' : ''}`,
+    m.symbol ? `symbol: ${m.symbol}` : '',
+    `ghi bởi: ${m.writers.join('  ') || '(không có - HMI/SCADA hoặc phần cứng)'}`,
+    `đọc bởi: ${m.readers.join('  ') || '-'}`,
+  ].filter(Boolean).join('\n'))}</td>`;
+  tr.after(d);
+}
+
+function matches(r, now) {
+  const q = $('q').value.trim().toLowerCase();
+  if (curCat !== 'all' && r.m.cat !== curCat) return false;
+  if (q && !q.split(/\s+/).every(w => r.text.includes(w))) return false;
+  const cur = last[r.m.key];
+  if ($('fOn').checked && !(cur && isOn(r.m, cur[0]))) return false;
+  if ($('fRecent').checked && !(cur && cur[1] && now - cur[1] <= 10)) return false;
+  return true;
+}
+
+function applyFilter() {
+  const now = snapTime || Date.now() / 1000;
+  const visibleCats = {};
+  for (const k in rows) {
+    const r = rows[k], ok = matches(r, now);
+    r.tr.style.display = ok ? '' : 'none';
+    const nx = r.tr.nextElementSibling;
+    if (!ok && nx && nx.classList.contains('detail')) nx.remove();
+    if (ok) visibleCats[r.m.cat] = (visibleCats[r.m.cat] || 0) + 1;
+  }
+  for (const g of document.querySelectorAll('tr.grp')) g.style.display = visibleCats[g.dataset.cat] ? '' : 'none';
+  for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('active', b.dataset.cat === curCat);
+  renderEvents();
+}
+
+function renderValues(snap) {
+  snapTime = snap.time;
+  const stale = !snap.connected;
+  for (const k in rows) {
+    const r = rows[k], cur = snap.values[k], prev = last[k];
+    r.tr.classList.toggle('stale', stale);
+    if (!cur) continue;
+    const changed = !prev || JSON.stringify(prev[0]) !== JSON.stringify(cur[0]);
+    if (changed) {
+      r.v.innerHTML = fmt(r.m, cur[0]);
+      if (prev) { r.tr.classList.add('flash'); requestAnimationFrame(() => setTimeout(() => r.tr.classList.remove('flash'), 60)); }
+    }
+    if (!prev || prev[1] !== cur[1]) r.t.textContent = tstr(cur[1]);
+  }
+  last = snap.values;
+  if ($('fOn').checked || $('fRecent').checked) applyFilter();
+}
+
+function renderStatus(snap) {
+  const c = $('conn');
+  c.innerHTML = `<span class="dot ${snap.connected ? 'ok' : ''}"></span>${snap.connected ? 'đã kết nối' : 'MẤT KẾT NỐI'}`;
+  $('mode').textContent = (snap.plc && snap.plc.mode) || '?';
+  $('cycle').textContent = snap.cycle_ms + ' ms';
+  const age = snap.last_ok ? (Date.now() / 1000 - snap.last_ok) : null;
+  $('age').textContent = age === null ? '-' : (age < 1 ? 'vừa xong' : age.toFixed(1) + ' s trước');
+  const e = $('errors');
+  if (snap.errors && snap.errors.length) { e.style.display = 'block'; e.textContent = 'Lỗi đọc: ' + snap.errors.join('\n'); }
+  else e.style.display = 'none';
+}
+
+function renderEvents() {
+  const box = $('events');
+  const useFilter = $('evFilter').checked;
+  const list = evList.filter(ev => !useFilter || ev.key === '*' || (rows[ev.key] && rows[ev.key].tr.style.display !== 'none'));
+  if (!list.length) { box.innerHTML = '<div class="empty">Chưa có thay đổi</div>'; return; }
+  box.innerHTML = list.slice(-300).reverse().map(ev => {
+    if (ev.key === '*') return `<div class="ev sys"><span class="ts">${tstr(ev.ts)}</span>*** ${esc(ev.note)}</div>`;
+    const m = rows[ev.key] ? rows[ev.key].m : { comment: '' };
+    if (ev.note) return `<div class="ev" data-k="${esc(ev.key)}"><span class="ts">${tstr(ev.ts)}</span><span class="ek">${esc(ev.key)}</span> ${esc(ev.note)}</div>`;
+    const dir = (typeof ev.new === 'number' && typeof ev.old === 'number') ? (ev.new > ev.old ? 'up' : 'dn') : '';
+    return `<div class="ev" data-k="${esc(ev.key)}"><span class="ts">${tstr(ev.ts)}</span><span class="ek">${esc(ev.key)}</span> ${esc(ev.old)} → <span class="${dir}">${esc(ev.new)}</span><span class="ec">${esc(m.comment)}</span></div>`;
+  }).join('');
+}
+
+$('events').addEventListener('click', e => {
+  const el = e.target.closest('.ev'); if (!el || !el.dataset.k) return;
+  const r = rows[el.dataset.k]; if (!r) return;
+  if (r.tr.style.display === 'none') { curCat = 'all'; $('q').value = ''; $('fOn').checked = $('fRecent').checked = false; applyFilter(); }
+  r.tr.scrollIntoView({ block: 'center' });
+  r.tr.classList.add('flash'); setTimeout(() => r.tr.classList.remove('flash'), 400);
+});
+
+async function getJSON(u) { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return r.json(); }
+
+async function loopValues() {
+  try {
+    const snap = await getJSON('/api/values');
+    renderStatus(snap);
+    if (!paused) renderValues(snap);
+  } catch (e) {
+    $('conn').innerHTML = '<span class="dot"></span>mất kết nối tới app';
+  }
+  setTimeout(loopValues, document.hidden ? 1500 : 300);
+}
+
+async function loopEvents() {
+  try {
+    const d = await getJSON('/api/events?after=' + lastSeq + '&limit=1000');
+    if (d.events.length) {
+      lastSeq = d.events[d.events.length - 1].seq;
+      evList = evList.concat(d.events).slice(-2000);
+      if (!paused) renderEvents();
+    }
+  } catch (e) { }
+  setTimeout(loopEvents, document.hidden ? 2000 : 500);
+}
+
+$('q').addEventListener('input', applyFilter);
+$('fOn').addEventListener('change', applyFilter);
+$('fRecent').addEventListener('change', applyFilter);
+$('evFilter').addEventListener('change', renderEvents);
+$('pause').onclick = () => { paused = !paused; $('pause').classList.toggle('active', paused); $('pause').textContent = paused ? 'Tiếp tục' : 'Tạm dừng'; };
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') { if (e.key === 'Escape') { e.target.value = ''; applyFilter(); e.target.blur(); } return; }
+  if (e.key === '/') { e.preventDefault(); $('q').focus(); }
+  if (e.key === 'p' || e.key === 'P') $('pause').click();
+});
+
+(async () => {
+  meta = await getJSON('/api/meta');
+  $('project').textContent = meta.project;
+  $('plc').textContent = meta.plc_ip === 'USB' ? 'USB' : `${meta.plc_ip} · node ${meta.plc_node ?? '?'} · máy ${meta.local_node ?? '?'}`;
+  document.title = 'Watch · ' + meta.project;
+  buildTable();
+  loopValues(); loopEvents();
+})();
+</script>
+</body>
+</html>
